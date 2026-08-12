@@ -86,7 +86,7 @@ void main() {
       final parser = MavlinkParser(dialect, signatureManager: signatureManager);
       final frames = <MavlinkFrame>[];
 
-      parser.stream.listen((frame) {
+      parser.stream.handleError((Object e) {/* rejection errors are expected — asserted separately */}).listen((frame) {
         frames.add(frame);
       });
 
@@ -150,7 +150,7 @@ void main() {
       final parser = MavlinkParser(dialect, signatureManager: signatureManager);
       final frames = <MavlinkFrame>[];
 
-      parser.stream.listen((frame) {
+      parser.stream.handleError((Object e) {/* rejection errors are expected — asserted separately */}).listen((frame) {
         frames.add(frame);
       });
 
@@ -197,7 +197,7 @@ void main() {
       final parser = MavlinkParser(dialect, signatureManager: receiverManager);
       final frames = <MavlinkFrame>[];
 
-      parser.stream.listen((frame) {
+      parser.stream.handleError((Object e) {/* rejection errors are expected — asserted separately */}).listen((frame) {
         frames.add(frame);
       });
 
@@ -233,7 +233,7 @@ void main() {
       final parser = MavlinkParser(dialect, signatureManager: signatureManager);
       final frames = <MavlinkFrame>[];
 
-      parser.stream.listen((frame) {
+      parser.stream.handleError((Object e) {/* rejection errors are expected — asserted separately */}).listen((frame) {
         frames.add(frame);
       });
 
@@ -268,7 +268,7 @@ void main() {
       final parser = MavlinkParser(dialect, signatureManager: signatureManager);
       final frames = <MavlinkFrame>[];
 
-      parser.stream.listen((frame) {
+      parser.stream.handleError((Object e) {/* rejection errors are expected — asserted separately */}).listen((frame) {
         frames.add(frame);
       });
 
@@ -310,7 +310,7 @@ void main() {
       final parser = MavlinkParser(dialect, signatureManager: managerAcceptAll);
       final frames = <MavlinkFrame>[];
 
-      parser.stream.listen((frame) {
+      parser.stream.handleError((Object e) {/* rejection errors are expected — asserted separately */}).listen((frame) {
         frames.add(frame);
       });
 

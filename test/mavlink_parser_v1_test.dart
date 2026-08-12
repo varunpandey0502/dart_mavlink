@@ -70,10 +70,17 @@ void main() {
     var badCRC = Uint8List.fromList(d);
     badCRC[badCRC.length - 2] = 0x0B;
     badCRC[badCRC.length - 1] = 0xAD;
+    // The new contract (GCS ISS-214): a bad CRC emits a structured error on
+    // the stream instead of dropping the packet silently.
+    var err = parser!.stream
+        .handleError((Object e) => throw e)
+        .timeout(Duration(milliseconds: 300))
+        .first;
     parser!.parse(badCRC);
-
-    var s = parser!.stream.timeout(Duration(milliseconds: 300));
-    expect(() async => await s.first, throwsA(TypeMatcher<TimeoutException>()));
+    await expectLater(
+        err,
+        throwsA(isA<MavlinkParseError>().having(
+            (e) => e.kind, 'kind', MavlinkParseErrorKind.badCrc)));
   });
 
   test('Parse a MAVLink packet contains float array', () async {

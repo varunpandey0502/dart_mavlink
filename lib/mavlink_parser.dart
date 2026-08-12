@@ -248,10 +248,16 @@ class MavlinkParser {
   }
 
   bool _addMavlinkFrameToStream({required bool isSigned}) {
+    // NOTE: unknown message ids (dialect.parse == null) deliberately do NOT
+    // addError — newer-firmware messages are routine on a healthy link.
     // check CRC bytes.
     if (!_checkCRC()) {
-      // The MAVLink packet is a bad CRC.
-      // Ignore the MAVLink packet.
+      // Bad CRC: drop the packet, but TELL the consumer. A wrong baud rate
+      // or line noise produces a continuous stream of these; silently
+      // returning false made that indistinguishable from a silent link
+      // (GCS ISS-214). Consumers rate-limit their own reporting.
+      _streamController.addError(
+          MavlinkParseError.badCrc(messageId: _messageId));
       return false;
     }
 
@@ -300,7 +306,10 @@ class MavlinkParser {
             isSigned: true,
             signatureValid: signatureValid,
             messageId: _messageId)) {
-          // Reject packet due to signature policy
+          // Reject packet due to signature policy — surfaced so a wrong
+          // signing key / replay-window skew isn't a silent dead link.
+          _streamController.addError(MavlinkParseError.signatureRejected(
+              messageId: _messageId, signatureValid: signatureValid));
           return false;
         }
       }
@@ -311,7 +320,9 @@ class MavlinkParser {
             isSigned: false,
             signatureValid: false,
             messageId: _messageId)) {
-          // Reject unsigned packet due to policy
+          // Reject unsigned packet due to policy (signedOnly).
+          _streamController.addError(MavlinkParseError.unsignedRejected(
+              messageId: _messageId));
           return false;
         }
       }
@@ -330,3 +341,38 @@ class MavlinkParser {
 
   Stream<MavlinkFrame> get stream => _streamController.stream;
 }
+
+/// Structured parse-layer error emitted on the parser's stream when a packet
+/// is dropped for a reason the consumer should be able to see (GCS ISS-214).
+///
+/// Emitted via `addError`, so `Stream.listen(onError: ...)` receives it; a
+/// consumer that ignores errors behaves exactly as before this class existed.
+class MavlinkParseError {
+  MavlinkParseError._(this.kind, this.messageId, this.detail);
+
+  factory MavlinkParseError.badCrc({required int messageId}) =>
+      MavlinkParseError._(MavlinkParseErrorKind.badCrc, messageId,
+          'CRC check failed — line noise or wrong baud rate');
+
+  factory MavlinkParseError.signatureRejected(
+          {required int messageId, required bool signatureValid}) =>
+      MavlinkParseError._(
+          MavlinkParseErrorKind.signatureRejected,
+          messageId,
+          signatureValid
+              ? 'signed packet rejected by policy'
+              : 'signature verification failed — key mismatch or timestamp skew');
+
+  factory MavlinkParseError.unsignedRejected({required int messageId}) =>
+      MavlinkParseError._(MavlinkParseErrorKind.unsignedRejected, messageId,
+          'unsigned packet rejected (signedOnly policy)');
+
+  final MavlinkParseErrorKind kind;
+  final int messageId;
+  final String detail;
+
+  @override
+  String toString() => 'MavlinkParseError(${kind.name}, msg $messageId): $detail';
+}
+
+enum MavlinkParseErrorKind { badCrc, signatureRejected, unsignedRejected }
