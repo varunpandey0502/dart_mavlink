@@ -249,10 +249,18 @@ class FtpPayload {
   });
 
   /// Create payload from raw bytes
+  ///
+  /// [data] holds the header's `size` bytes — the only valid ones. The
+  /// FILE_TRANSFER_PROTOCOL payload is a fixed 251-byte array, so the bytes
+  /// after `size` are padding; returning them made a short reply (the last
+  /// chunk of a file) look 239 bytes long.
   factory FtpPayload.fromBytes(Uint8List bytes) {
     final header = FtpHeader.fromBytes(bytes);
-    final data = bytes.length > FtpHeader.headerSize
-        ? Uint8List.sublistView(bytes, FtpHeader.headerSize)
+    final available = bytes.length - FtpHeader.headerSize;
+    final size = header.size < available ? header.size : available;
+    final data = size > 0
+        ? Uint8List.sublistView(
+            bytes, FtpHeader.headerSize, FtpHeader.headerSize + size)
         : Uint8List(0);
     return FtpPayload(header: header, data: data);
   }

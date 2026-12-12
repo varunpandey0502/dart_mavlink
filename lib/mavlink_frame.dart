@@ -35,8 +35,10 @@ class MavlinkFrame {
         signatureManager: signatureManager);
   }
 
+  /// A v1 frame whose message id doesn't fit MAVLink 1's one-byte id
+  /// (> 255) is sent as MAVLink 2 rather than with a truncated id.
   Uint8List serialize() {
-    if (version == MavlinkVersion.v1) {
+    if (version == MavlinkVersion.v1 && message.mavlinkMessageId <= 0xFF) {
       return _serializeV1();
     } else {
       return _serializeV2();
@@ -44,9 +46,6 @@ class MavlinkFrame {
   }
 
   Uint8List _serializeV1() {
-    if (version != MavlinkVersion.v1) {
-      throw UnsupportedError('Unexpected MAVLink version($version)');
-    }
 
     var payload = message.serialize();
     var payloadLength = payload.lengthInBytes;
@@ -80,10 +79,6 @@ class MavlinkFrame {
   }
 
   Uint8List _serializeV2() {
-    if (version != MavlinkVersion.v2) {
-      throw UnsupportedError('Unexpected MAVLink version($version)');
-    }
-
     final isSigned = _signatureManager != null;
     int incompatibilityFlags = isSigned ? _mavlinkIflagSigned : 0;
     int compatibilityFlags = 0;

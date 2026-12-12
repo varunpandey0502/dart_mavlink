@@ -203,45 +203,35 @@ class MavlinkSignatureManager {
     required int componentId,
     required int linkId,
   }) {
+    // Same rules as the reference C library (mavlink_signature_check), which
+    // ArduPilot and PX4 use: a stream (sysid, compid, link id) must keep
+    // increasing; a new stream is refused only when it is more than a minute
+    // OLDER than this side's signing timestamp. A timestamp ahead of our
+    // clock is fine — the other side's clock (GPS time, a laptop with the
+    // right time) may simply be ahead of ours. Checking every packet against
+    // the local wall clock in both directions made a link with a clock more
+    // than a minute out drop every signed packet.
     final linkKey = '$systemId:$componentId:$linkId';
-    final currentTime = _getCurrentTimestamp48();
-
-    // Check if timestamp is too far in the past (more than 1 minute)
-    final timeDiff = (currentTime - timestamp48) & 0xFFFFFFFFFFFF;
-    if (timeDiff > _timestampMaxSkew && timeDiff < 0x7FFFFFFFFFFF) {
-      // Timestamp is too old
-      return false;
-    }
-
-    // Check if timestamp is too far in the future (more than 1 minute)
-    final futureDiff = (timestamp48 - currentTime) & 0xFFFFFFFFFFFF;
-    if (futureDiff > _timestampMaxSkew && futureDiff < 0x7FFFFFFFFFFF) {
-      // Timestamp is too far in the future
-      return false;
-    }
-
-    // Check monotonic increase for this link
     final lastTimestamp = _lastTimestamps[linkKey];
-    if (lastTimestamp != null) {
-      if (timestamp48 <= lastTimestamp) {
-        // Timestamp did not increase (possible replay attack)
+    if (lastTimestamp == null) {
+      final now = _getCurrentTimestamp48();
+      final reference = now > _currentTimestamp ? now : _currentTimestamp;
+      if (timestamp48 + _timestampMaxSkew < reference) {
         return false;
       }
+    } else if (timestamp48 <= lastTimestamp) {
+      return false; // replayed or out of order
     }
 
-    // Update last seen timestamp for this link
     _lastTimestamps[linkKey] = timestamp48;
-
+    // Our next timestamp must be at least this one, as in the C library, so
+    // a peer whose clock is ahead keeps accepting what we send.
+    if (timestamp48 > _currentTimestamp) {
+      _currentTimestamp = timestamp48;
+    }
     return true;
   }
 
-  /// Check if a packet should be accepted based on signature verification
-  /// result and policy.
-  ///
-  /// [messageId] lets [SignatureAcceptPolicy.signedOnly] still accept a
-  /// small allowlist of unsigned messages (default: RADIO_STATUS) that
-  /// some hardware emits unsigned. Pass null to skip the allowlist check
-  /// (back-compat for callers that don't have the id).
   bool shouldAcceptPacket({
     required bool isSigned,
     required bool signatureValid,

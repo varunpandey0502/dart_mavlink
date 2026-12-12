@@ -248,8 +248,21 @@ class MavlinkParser {
   }
 
   bool _addMavlinkFrameToStream({required bool isSigned}) {
-    // NOTE: unknown message ids (dialect.parse == null) deliberately do NOT
-    // addError — newer-firmware messages are routine on a healthy link.
+    // A message id this dialect doesn't know has no CRC_EXTRA, so its CRC
+    // can't be checked. Drop it quietly: newer-firmware messages are routine
+    // on a healthy link, and reporting them as bad CRCs read as line noise
+    // or a wrong baud rate to the consumer.
+    if (_dialect.crcExtra(_messageId) == -1) {
+      return false;
+    }
+
+    // MAVLink 2: a packet with incompatibility flags this library doesn't
+    // implement must be discarded (only MAVLINK_IFLAG_SIGNED is known).
+    if (_version == MavlinkVersion.v2 &&
+        (_incompatibilityFlags & ~_mavlinkIflagSigned) != 0) {
+      return false;
+    }
+
     // check CRC bytes.
     if (!_checkCRC()) {
       // Bad CRC: drop the packet, but TELL the consumer. A wrong baud rate
@@ -340,6 +353,9 @@ class MavlinkParser {
   }
 
   Stream<MavlinkFrame> get stream => _streamController.stream;
+
+  /// Closes [stream]. Call when the link this parser reads is torn down.
+  Future<void> close() => _streamController.close();
 }
 
 /// Structured parse-layer error emitted on the parser's stream when a packet
